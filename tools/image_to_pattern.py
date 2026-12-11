@@ -41,12 +41,12 @@ def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:
   return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], axis=-1)
 
 
-def load_threads() -> list[dict]:
-  """Loads the DMC thread list bundled with the editor, dropping threads with duplicate colours."""
+def load_threads(dedupe: bool = True) -> list[dict]:
+  """Loads the DMC thread list bundled with the editor, optionally dropping threads with duplicate colours."""
   threads, seen = [], set()
   # Reversed so that plain "White" wins over the visually identical "B5200".
   for item in reversed(json.loads(DMC_PALETTE.read_text(encoding="utf-8"))):
-    if item["color"] not in seen:
+    if not dedupe or item["color"] not in seen:
       seen.add(item["color"])
       threads.append(item)
   return threads
