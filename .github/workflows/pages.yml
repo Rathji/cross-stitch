@@ -1,0 +1,54 @@
+name: GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node
+      - name: Set up Rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
+          rustup default 1.96.0
+      - uses: swatinem/rust-cache@f13886b937689c021905a6b90929199931d60db1 # v2.8.1
+      - uses: taiki-e/install-action@4575ae687efd0e2c78240087f26013fb2484987f # v2.62.6
+        with:
+          tool: wasm-pack
+      - name: Build web app
+        env:
+          # No telemetry keys are set, so the Sentry and PostHog clients stay disabled.
+          EMBROIDERLY_STATIC_HOST: "true"
+          EMBROIDERLY_BASE: /${{ github.event.repository.name }}/
+          EMBROIDERLY_PWA: "false"
+        run: pnpm app:build
+      - name: Remove source maps and Cloudflare-only files
+        run: |
+          find app/dist/ -name "*.map" -delete
+          rm -f app/dist/_headers
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist/
+  deploy:
+    needs: build
+    # Pages is only available once the repository is public and Pages is enabled.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

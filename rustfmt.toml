@@ -1,0 +1,7 @@
+tab_spaces = 2
+max_width = 120
+merge_derives = false
+
+unstable_features = true
+group_imports = "StdExternalCrate"
+imports_granularity = "Module"

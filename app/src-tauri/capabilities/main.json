@@ -1,0 +1,26 @@
+{
+  "identifier": "default",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:path:allow-resolve-directory",
+    "core:window:allow-show",
+    "core:window:allow-set-title",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "core:window:allow-inner-size",
+    "core:window:allow-scale-factor",
+    "core:window:allow-internal-toggle-maximize",
+    "core:webview:allow-internal-toggle-devtools",
+    "fs:allow-read-file",
+    { "identifier": "opener:allow-open-path", "allow": [{ "path": "$RESOURCE/help/*.pdf" }] },
+    "process:allow-restart",
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "log:allow-log"
+  ]
+}
