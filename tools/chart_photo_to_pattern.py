@@ -15,6 +15,9 @@ The JSON file describes one photographed page:
       "key": [["208", "311"], ["554", "666"]]   // DMC numbers, one list per key column, top to bottom
     }
 
+The key needs at least two columns and two rows. If the last column is shorter, `key_corners` still marks the corners
+of the full grid, as if every column were as long as the longest one.
+
 Each cell is matched to a key entry by its symbol first and its colour second. The result is written to
 `patterns/` together with a `.check.png` that shows the photo beside what was read, with doubtful cells outlined.
 Requires Python 3.10+ with Pillow and NumPy.
@@ -148,7 +151,12 @@ def read_key(photo: Image.Image, config: dict, scale: float = 1.0) -> tuple[list
   so a cut-out smaller than the swatch is what lines up with a chart cell.
   """
   key = config["key"]
-  lattice = homography([(0, 0), (len(key) - 1, 0), (len(key) - 1, len(key[0]) - 1), (0, len(key[0]) - 1)], config["key_corners"])
+  # The key is treated as a full grid of swatches: as many rows as its longest column. A shorter column simply
+  # leaves its last positions unused, so `key_corners` always refers to the corners of that full grid.
+  across_count, down_count = len(key), max(len(column) for column in key)
+  if across_count < 2 or down_count < 2:
+    raise SystemExit("The key needs at least two columns and two rows so that its four corners can locate it.")
+  lattice = homography([(0, 0), (across_count - 1, 0), (across_count - 1, down_count - 1), (0, down_count - 1)], config["key_corners"])
   half = config["key_swatch_size"] / 2
 
   def at(i: float, j: float) -> np.ndarray:
@@ -323,6 +331,8 @@ def refine(lab: np.ndarray, maps: np.ndarray, label: np.ndarray, n_labels: int) 
     settled = np.isfinite(distance).any(axis=1)
     label = np.where(settled, distance.argmin(axis=1), label)
   ordered = np.sort(distance, axis=1)
+  if n_labels < 2:
+    return label, ordered[:, 0] > 1.6
   return label, (ordered[:, 1] - ordered[:, 0] < 0.3) | (ordered[:, 0] > 1.6)
 
 
@@ -391,29 +401,39 @@ def main() -> int:
   doubtful = np.zeros(rows * cols, bool)
   notes: list[str] = []
 
-  group, distance, centre_lab, centre_map = group_symbol_cells(cell_lab[marked], cell_map[marked], cell_peak[marked])
-  sizes = np.bincount(group, minlength=len(centre_lab))
-
   # Try several cut-out sizes for the key swatches and keep the one whose symbols line up best with the chart.
   best = None
-  for scale in (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.0):
+  if len(marked):
+    group, distance, centre_lab, centre_map = group_symbol_cells(cell_lab[marked], cell_map[marked], cell_peak[marked])
+    sizes = np.bincount(group, minlength=len(centre_lab))
+    for scale in (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.0):
+      numbers, swatches, key_white = read_key(photo, config, scale)
+      key_lab, key_map, key_peak = describe(swatches, key_white)
+      symbol_keys = np.where(key_peak >= SYMBOL_PEAK)[0]
+      if not len(symbol_keys):
+        continue
+      choice, cost = match_groups(centre_lab, centre_map, sizes, key_lab[symbol_keys], key_map[symbol_keys])
+      total = float((cost * sizes).sum() / sizes.sum())
+      if best is None or total < best[0]:
+        best = (total, scale, numbers, swatches, key_lab, symbol_keys, choice, cost)
+
+  if best is None:
+    # Either the chart or the key has no symbols at all, so every cell is read by colour alone.
+    total, scale = 0.0, 1.0
     numbers, swatches, key_white = read_key(photo, config, scale)
-    key_lab, key_map, key_peak = describe(swatches, key_white)
-    symbol_keys = np.where(key_peak >= SYMBOL_PEAK)[0]
-    choice, cost = match_groups(centre_lab, centre_map, sizes, key_lab[symbol_keys], key_map[symbol_keys])
-    total = float((cost * sizes).sum() / sizes.sum())
-    if best is None or total < best[0]:
-      best = (total, scale, numbers, swatches, key_lab, symbol_keys, choice, cost)
-  total, scale, numbers, swatches, key_lab, symbol_keys, choice, cost = best
+    key_lab, _, key_peak = describe(swatches, key_white)
+    symbol_keys = np.where(key_peak >= SYMBOL_PEAK)[0] if not len(marked) else np.array([], dtype=int)
+    marked, plain = np.array([], dtype=int), np.arange(rows * cols)
+  else:
+    total, scale, numbers, swatches, key_lab, symbol_keys, choice, cost = best
+    label, unsure = refine(cell_lab[marked], cell_map[marked], choice[group], len(symbol_keys))
+    result[marked] = symbol_keys[label]
+    doubtful[marked] = unsure
+    weak = np.bincount(choice, weights=cost * sizes, minlength=len(symbol_keys)) / np.maximum(np.bincount(choice, weights=sizes, minlength=len(symbol_keys)), 1)
+    for k in np.where(weak > 2.4)[0]:
+      notes.append(f"DMC {numbers[symbol_keys[k]]}: the chart symbol and the key symbol differ noticeably; confirm this thread in the check picture.")
   key_threads = [thread_index(n) for n in numbers]
   plain_keys = np.array([k for k in range(len(numbers)) if k not in set(symbol_keys.tolist())], dtype=int)
-
-  label, unsure = refine(cell_lab[marked], cell_map[marked], choice[group], len(symbol_keys))
-  result[marked] = symbol_keys[label]
-  doubtful[marked] = unsure
-  weak = np.bincount(choice, weights=cost * sizes, minlength=len(symbol_keys)) / np.maximum(np.bincount(choice, weights=sizes, minlength=len(symbol_keys)), 1)
-  for k in np.where(weak > 2.4)[0]:
-    notes.append(f"DMC {numbers[symbol_keys[k]]}: the chart symbol and the key symbol differ noticeably; confirm this thread in the check picture.")
 
   nearest, unsure = classify_plain(cell_lab[plain], key_lab[plain_keys])
   result[plain] = np.where(nearest == 0, EMPTY, plain_keys[np.maximum(nearest - 1, 0)] if len(plain_keys) else EMPTY)
