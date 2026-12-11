@@ -151,13 +151,13 @@ impl FileManager {
 
   #[tracing::instrument(name = "FileManager::load_fabric_colors", level = "debug", skip(self), err)]
   async fn load_fabric_colors_impl(&self) -> Result<Vec<u8>, Error> {
-    let fabric_colors: Vec<FabricColor> = serde_json::from_slice(&net::fetch("/fabric-colors.json").await?)?;
+    let fabric_colors: Vec<FabricColor> = serde_json::from_slice(&net::fetch(&asset_url("/fabric-colors.json")).await?)?;
     Ok(borsh::to_vec(&fabric_colors)?)
   }
 
   #[tracing::instrument(name = "FileManager::get_palettes_list", level = "debug", skip(self), ret, err)]
   async fn get_palettes_list_impl(&self) -> Result<GroupedFilesList, Error> {
-    let system = serde_json::from_slice(&net::fetch("/palettes/index.json").await?)?;
+    let system = serde_json::from_slice(&net::fetch(&asset_url("/palettes/index.json")).await?)?;
     let custom = Self::list_file_names(&self.palettes_dir).await?;
     Ok(GroupedFilesList { system, custom })
   }
@@ -165,7 +165,7 @@ impl FileManager {
   #[tracing::instrument(name = "FileManager::load_palette", level = "debug", skip(self), err)]
   async fn load_palette_impl(&self, group: String, name: String) -> Result<Vec<u8>, Error> {
     let buffer = match group.as_str() {
-      "system" => net::fetch(&format!("/palettes/{name}.embpal")).await?,
+      "system" => net::fetch(&asset_url(&format!("/palettes/{name}.embpal"))).await?,
       "custom" => {
         let file_handle = self
           .palettes_dir
@@ -206,7 +206,7 @@ impl FileManager {
 
   #[tracing::instrument(name = "FileManager::get_fonts_list", level = "debug", skip(self), ret, err)]
   async fn get_fonts_list_impl(&self) -> Result<GroupedFilesList, Error> {
-    let system = serde_json::from_slice(&net::fetch("/fonts/index.json").await?)?;
+    let system = serde_json::from_slice(&net::fetch(&asset_url("/fonts/index.json")).await?)?;
     let custom = Self::list_file_names(&self.fonts_dir).await?;
     Ok(GroupedFilesList { system, custom })
   }
@@ -214,7 +214,7 @@ impl FileManager {
   #[tracing::instrument(name = "FileManager::load_font_content", level = "debug", skip(self), err)]
   async fn load_font_content_impl(&self, name: &str) -> Result<Vec<u8>, Error> {
     for ext in ["ttf", "otf"] {
-      if let Ok(bytes) = net::fetch(&format!("/fonts/{name}.{ext}")).await {
+      if let Ok(bytes) = net::fetch(&asset_url(&format!("/fonts/{name}.{ext}"))).await {
         return Ok(bytes);
       }
     }
@@ -380,4 +380,11 @@ async fn process_and_save_font(file_name: &str, data: &[u8], dir: &opfs::Directo
     .await?;
   file_handle.write(data).await?;
   Ok(())
+}
+
+/// Resolves a root-relative public asset path against the base path the app is served from.
+/// The base path is baked in at compile time from `EMBROIDERLY_BASE` (e.g. `/cross-stitch/`) and defaults to `/`.
+fn asset_url(path: &str) -> String {
+  let base = option_env!("EMBROIDERLY_BASE").unwrap_or("/").trim_end_matches('/');
+  format!("{base}{path}")
 }
