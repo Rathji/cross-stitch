@@ -16,3 +16,7 @@ pkg/
 
 .wrangler/
 worker-configuration.d.ts
+
+# Personal working files: source pictures and generated patterns.
+scans/
+patterns/
