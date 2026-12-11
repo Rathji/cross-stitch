@@ -17,3 +17,8 @@ See `AGENTS.md`, `ARCHITECTURE.md`, and `DEVELOPMENT.md` for upstream's own guid
 
 - `pnpm install`, then `pnpm app:build` (needs Rust, the `wasm32-unknown-unknown` target, and `wasm-pack`).
 - Pages build options: `EMBROIDERLY_STATIC_HOST=true`, `EMBROIDERLY_BASE=/cross-stitch/`, `EMBROIDERLY_PWA=false`.
+- Pattern tools (not from upstream, see README "Pattern tools"): `python tools/image_to_pattern.py <picture>` and
+  `python tools/chart_photo_to_pattern.py scans/<page>.json`. There is no test suite for them; validate output by
+  parsing the `.oxs` and viewing the `.check.png`.
+- `scans/` and `patterns/` are git-ignored and must stay that way: they hold photos of copyrighted book charts.
+- `gh` resolves this checkout to the `upstream` remote by default. Always pass `--repo Rathji/cross-stitch`.
